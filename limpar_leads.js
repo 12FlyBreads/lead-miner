@@ -4,25 +4,19 @@ const path = require('path');
 const CAMINHO_ARQUIVO = path.join(__dirname, 'leads.json');
 const CAMINHO_CSV_CRM = path.join(__dirname, 'leads_prontos_crm.csv');
 const CABECALHO_CSV_CRM = [
-    'Opportunity name',
-    'Contact Name',
-    'phone',
-    'email',
-    'pipeline',
-    'stage',
-    'Lead Value',
-    'source',
-    'assigned',
-    'lost reason name',
-    'Followers',
-    'Notes',
-    'tags',
-    'status',
-    'Expected Close Date',
-    'Forecast Probability',
-    'Data da venda',
-    'Opportunity ID',
-    'Contact ID'
+    'Cliente / Oportunidade',
+    'Estágio',
+    'Temperatura',
+    'Nicho',
+    'Proprietário',
+    'E-mail',
+    'Telefone',
+    'Instagram',
+    'Facebook',
+    'Valor Estimado',
+    'Data de Fechamento',
+    'Fonte',
+    'Notas'
 ];
 
 function escaparCsv(valor) {
@@ -75,7 +69,7 @@ function normalizarNicho(nicho) {
     return nicho.trim().toLocaleLowerCase('pt-BR');
 }
 
-function obterNichoDoCsv(notas) {
+function obterNichoDasNotas(notas) {
     const correspondencia = String(notas).match(/(?:^|\r?\n)Nicho:\s*(.*?)(?:\r?\n|$)/);
     return correspondencia ? correspondencia[1].trim() : '';
 }
@@ -97,15 +91,22 @@ function limparPorNicho(nicho) {
         throw new Error(`${CAMINHO_CSV_CRM} não contém um cabeçalho`);
     }
 
-    const indiceNotas = linhas[0].indexOf('Notes');
-    if (indiceNotas === -1) {
-        throw new Error(`${CAMINHO_CSV_CRM} não contém a coluna "Notes"`);
+    const indiceNicho = linhas[0].indexOf('Nicho');
+    const indiceNotas = linhas[0].indexOf('Notas') !== -1
+        ? linhas[0].indexOf('Notas')
+        : linhas[0].indexOf('Notes');
+    if (indiceNicho === -1 && indiceNotas === -1) {
+        throw new Error(`${CAMINHO_CSV_CRM} não contém uma coluna "Nicho", "Notas" ou "Notes"`);
     }
 
     const linhasRestantes = [
         linhas[0],
         ...linhas.slice(1).filter(linha =>
-            normalizarNicho(obterNichoDoCsv(linha[indiceNotas])) !== nichoNormalizado
+            normalizarNicho(String(
+                indiceNicho !== -1
+                    ? linha[indiceNicho] || ''
+                    : obterNichoDasNotas(linha[indiceNotas])
+            )) !== nichoNormalizado
         )
     ];
     const leadsRemovidosCsv = linhas.length - linhasRestantes.length;

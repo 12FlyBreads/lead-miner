@@ -10,7 +10,7 @@ Script em Node.js + Puppeteer que automatiza buscas no Google Maps e coleta **em
 4. Em cada centro, percorre os cards de resultados, rolando a lista para carregar mais. A deduplicação por telefone evita salvar novamente um comércio encontrado por mais de um ponto.
 5. A distância de cada empresa até o centro original é calculada, e as que ficam **fora do raio são descartadas**.
 6. Salva apenas empresas **sem site** e **com telefone**, ignorando duplicatas.
-7. Cada lead aparece no terminal assim que é capturado e é gravado imediatamente no `leads.json` e no `leads_prontos_crm.csv`.
+7. Cada lead aparece no terminal assim que é capturado e é gravado imediatamente no `leads.json`; o `leads_prontos_crm.csv` é atualizado ao final da execução.
 8. Opcionalmente, também busca e apresenta leads que possuem site para confirmação manual (`y/n`).
 9. Ao final (ou com Ctrl+C), exibe uma tabela com os leads novos e a contagem por nicho.
 
@@ -63,7 +63,6 @@ node minerar_leads.js --local "Itajuba, MG; Varginha, MG" --raio 15 --nichos "Pi
 node minerar_leads.js --local "-22.4256,-45.4528" --raio 10 --headless
 node minerar_leads.js --pontos 4
 node minerar_leads.js --incluir-com-site
-node minerar_leads.js --assigned "Nome do responsável"
 ```
 
 | Opção | Descrição | Padrão |
@@ -75,11 +74,10 @@ node minerar_leads.js --assigned "Nome do responsável"
 | `--pontos` | Centros distribuídos pelo raio: 1 (só o centro) até 7 (centro + seis ao redor) | `7` |
 | `--headless` | Executa sem abrir a janela do navegador | desligado |
 | `--incluir-com-site` | Inclui leads com site e pede confirmação antes de salvar | desligado |
-| `--assigned` | Responsável exportado no CSV do CRM nesta execução | valor do `config.json` |
 | `--ajuda` | Mostra a ajuda | — |
 
-Os valores padrão ficam em `config.json`. No modo interativo, o script pergunta no início de cada execução se deve incluir leads com site e qual responsável deve ser usado no CRM; pressione Enter para aceitar os padrões do arquivo. Os argumentos informados na linha de comando têm prioridade sobre o arquivo; por exemplo,
-`--raio 30` altera o raio apenas naquela execução. A flag `--incluir-com-site` ativa essa opção diretamente, e `--assigned "Nome"` define o responsável somente para aquela execução. O campo `local` pode conter vários locais separados por `;` e `nichos` é uma lista JSON. Leads de execuções anteriores permanecem com o responsável vazio no CSV.
+Os valores padrão ficam em `config.json`. No modo interativo, o script pergunta no início de cada execução se deve incluir leads com site; pressione Enter para aceitar o padrão do arquivo. Os argumentos informados na linha de comando têm prioridade sobre o arquivo; por exemplo,
+`--raio 30` altera o raio apenas naquela execução. A flag `--incluir-com-site` ativa essa opção diretamente. O campo `local` pode conter vários locais separados por `;` e `nichos` é uma lista JSON.
 
 Exemplo de configuração:
 
@@ -91,8 +89,7 @@ Exemplo de configuração:
   "meta": 15,
   "pontos_busca": 7,
   "headless": false,
-  "incluir_com_site": false,
-  "assigned": "Nome do responsável"
+  "incluir_com_site": false
 }
 ```
 
@@ -131,6 +128,7 @@ node minerar_leads.js
 [
   {
     "nome": "Pizzaria Exemplo",
+    "estagio": "Novo Lead",
     "telefone": "5535999999999",
     "endereco": "Rua Exemplo, 123 - Centro, Itajubá - MG",
     "nicho": "Pizzaria",
@@ -142,13 +140,14 @@ node minerar_leads.js
 ```
 
 - `telefone`: apenas dígitos, com prefixo `55` (formato aceito por links `wa.me`).
+- `estagio`: estágio exportado para o CRM; começa sempre como `Novo Lead`.
 - `distancia_km`: distância até o centro da busca (pode ser `null` se o Maps não informar coordenadas).
 - `status`: começa como `pendente`, para você controlar o andamento da prospecção.
 
-Além do JSON, o arquivo `leads_prontos_crm.csv` é exportado ao final da execução, com as colunas necessárias para o import no CRM. Se a execução for interrompida com `Ctrl+C`, ele também é exportado antes do encerramento. Todos os campos são delimitados por aspas duplas; endereço, nicho, cidade, distância, redes sociais e observações ficam reunidos em `Notes`, cada tópico em uma nova linha. São identificadas redes do Instagram, Facebook, LinkedIn, TikTok e YouTube quando o Google Maps disponibilizar os links; essas informações do Maps são aceitas sem validação. Redes encontradas no fallback do buscador só são salvas quando o perfil contém uma palavra distintiva do nome da empresa e também uma palavra do nicho ou da localização; resultados sem essas duas evidências são ignorados para evitar associar o perfil de outra empresa.
+O arquivo `leads_prontos_crm.csv` é atualizado ao final da execução ou antes do encerramento por `Ctrl+C`. As colunas são `Cliente / Oportunidade`, `Estágio`, `Temperatura`, `Nicho`, `Proprietário`, `E-mail`, `Telefone`, `Instagram`, `Facebook`, `Valor Estimado`, `Data de Fechamento`, `Fonte` e `Notas`. O estágio vem de `estagio` no JSON; leads antigos sem esse atributo são exportados como `Novo Lead`. Temperatura, proprietário, e-mail e data de fechamento ficam vazios; o valor estimado começa como `0` e a fonte é `Google Maps - Pupeeter`. Os links do Instagram e Facebook ficam em suas próprias colunas, vazias quando não encontrados. As notas contêm somente endereço e observação, cada um em uma linha. As observações possíveis são `Possui site próprio.`, `Possui site próprio validado pelo fallback.` e `O bot não encontrou um site próprio nos resultados do Google Maps nem nas buscas complementares.` São identificadas redes do Instagram, Facebook, LinkedIn, TikTok e YouTube quando o Google Maps disponibilizar os links; essas informações do Maps são aceitas sem validação. Redes encontradas no fallback do buscador só são salvas quando o perfil contém uma palavra distintiva do nome da empresa e também uma palavra do nicho ou da localização; resultados sem essas duas evidências são ignorados para evitar associar o perfil de outra empresa.
 Quando há mais de um perfil possível para a mesma rede, o fallback prioriza o candidato com maior pontuação de correspondência no endereço e no título do resultado.
 
-Sites encontrados pelo fallback são sempre tratados como candidatos e exigem confirmação manual, mesmo quando o telefone, a cidade ou o nome parecem compatíveis. A validação automática serve apenas para priorizar o candidato e não autoriza seu salvamento. Se o candidato for aceito manualmente, o lead é salvo, mas a URL candidata não é gravada no campo `site` do `leads.json`, pois ela não foi confirmada como site da empresa. Sites informados diretamente pelo Google Maps são aceitos sem validação: quando `incluir_com_site` está ativo, são salvos; quando está desativado, o lead é ignorado. Links do Maps que apontam para redes sociais, WhatsApp ou agregadores como Linktree são tratados como ausência de site próprio e acionam o fallback normalmente. Para os demais domínios, a presença de um site no Maps impede a execução do fallback. As `Notes` do CRM sempre incluem as linhas de Instagram e Facebook; quando uma rede não é encontrada, o valor fica como `rede social não encontrada`.
+Sites encontrados pelo fallback são sempre tratados como candidatos e exigem confirmação manual, mesmo quando o telefone, a cidade ou o nome parecem compatíveis. A validação automática serve apenas para priorizar o candidato e não autoriza seu salvamento. Se o candidato for aceito manualmente, o lead é salvo, mas a URL candidata não é gravada no campo `site` do `leads.json`, pois ela não foi confirmada como site da empresa. Sites informados diretamente pelo Google Maps são aceitos sem validação: quando `incluir_com_site` está ativo, são salvos; quando está desativado, o lead é ignorado. Links do Maps que apontam para redes sociais, WhatsApp ou agregadores como Linktree são tratados como ausência de site próprio e acionam o fallback normalmente. Para os demais domínios, a presença de um site no Maps impede a execução do fallback. Os links encontrados ficam nas colunas próprias de Instagram e Facebook; as `Notas` do CRM ficam restritas ao endereço e à observação.
 
 Antes da confirmação manual de um site do fallback, o terminal informa quais evidências foram encontradas no conteúdo: telefone, cidade e palavras identificadas do nome da empresa. Se nenhuma correspondência for encontrada, isso também é exibido para orientar a decisão.
 

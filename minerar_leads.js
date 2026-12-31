@@ -11,26 +11,24 @@ const MAX_FORA_DO_RAIO_SEGUIDOS = 8; // encerra a busca quando só aparecem resu
 const MAX_SITES_FALLBACK = 5;
 const CAMINHO_ARQUIVO = path.join(__dirname, 'leads.json');
 const CAMINHO_CSV_CRM = path.join(__dirname, 'leads_prontos_crm.csv');
+const OBSERVACAO_SITE_ENCONTRADO = 'Possui site próprio.';
+const OBSERVACAO_SITE_FALLBACK = 'Possui site próprio validado pelo fallback.';
+const OBSERVACAO_SEM_SITE = 'O bot não encontrou um site próprio nos resultados do Google Maps nem nas buscas complementares.';
+const OBSERVACAO_SEM_SITE_LEGADA = 'Não possui site próprio identificado.';
 const CABECALHO_CSV_CRM = [
-    'Opportunity name',
-    'Contact Name',
-    'phone',
-    'email',
-    'pipeline',
-    'stage',
-    'Lead Value',
-    'source',
-    'assigned',
-    'lost reason name',
-    'Followers',
-    'Notes',
-    'tags',
-    'status',
-    'Expected Close Date',
-    'Forecast Probability',
-    'Data da venda',
-    'Opportunity ID',
-    'Contact ID'
+    'Cliente / Oportunidade',
+    'Estágio',
+    'Temperatura',
+    'Nicho',
+    'Proprietário',
+    'E-mail',
+    'Telefone',
+    'Instagram',
+    'Facebook',
+    'Valor Estimado',
+    'Data de Fechamento',
+    'Fonte',
+    'Notas'
 ];
 
 // ==========================================
@@ -67,8 +65,6 @@ Opções:
   --headless  Executa sem abrir a janela do navegador
   --incluir-com-site
               Inclui leads com site e pede confirmação (y/n) antes de salvar
-  --assigned  Responsável exportado no CSV do CRM nesta execução
-              Ex.: --assigned "Nome do responsável"
   --ajuda     Mostra esta mensagem
 
 O campo "incluir_com_site" no config.json permite salvar leads que possuem site.
@@ -137,10 +133,6 @@ function carregarConfiguracao() {
         if (typeof configuracao.incluir_com_site !== 'boolean') {
             throw new Error('o campo "incluir_com_site" precisa ser true ou false');
         }
-        if (typeof configuracao.assigned !== 'string') {
-            throw new Error('o campo "assigned" precisa ser um texto');
-        }
-
         return configuracao;
     } catch (erro) {
         throw new Error(`Não foi possível carregar ${CAMINHO_CONFIGURACAO}: ${erro.message}`);
@@ -642,13 +634,8 @@ function salvarNovoLead(novoLead, listaCompleta) {
     fs.writeFileSync(CAMINHO_ARQUIVO, JSON.stringify(listaCompleta, null, 2), 'utf8');
 }
 
-function exportarParaCRM(leads, assigned, leadsDaRonda = []) {
+function exportarParaCRM(leads) {
     const escaparCsv = (valor) => `"${String(valor ?? '').replace(/"/g, '""')}"`;
-    const telefoneParaNotas = (telefone) => {
-        const digitos = String(telefone ?? '').replace(/\D/g, '');
-        return digitos.startsWith('550') ? `55${digitos.slice(3)}` : digitos;
-    };
-    const telefonesDaRonda = new Set(leadsDaRonda.map(lead => lead.telefone));
     const nomeParaCRM = (lead) => lead.cidade
         ? `${lead.nome} - ${lead.cidade}`
         : lead.nome;
@@ -658,40 +645,31 @@ function exportarParaCRM(leads, assigned, leadsDaRonda = []) {
     ];
 
     for (const lead of leads) {
-        const observacoesSite = lead.observacoes || (
-            lead.site ? 'Possui site próprio.' : 'Não possui site próprio identificado.'
-        );
+        const observacoesSite = lead.observacoes === OBSERVACAO_SEM_SITE_LEGADA
+            ? OBSERVACAO_SEM_SITE
+            : lead.observacoes || (
+                lead.site ? OBSERVACAO_SITE_ENCONTRADO : OBSERVACAO_SEM_SITE
+            );
+        const redesSociais = lead.redes_sociais || {};
         const notas = [
             lead.endereco && `Endereço: ${lead.endereco}`,
-            lead.site && `Site: ${lead.site}`,
-            lead.nicho && `Nicho: ${lead.nicho}`,
-            lead.telefone && `Telefone: ${telefoneParaNotas(lead.telefone)}`,
-            lead.cidade && `Cidade: ${lead.cidade}`,
-            `Possível Instagram: ${lead.redes_sociais?.Instagram || 'rede social não encontrada'}`,
-            `Possível Facebook: ${lead.redes_sociais?.Facebook || 'rede social não encontrada'}`,
             `Observações: ${observacoesSite}`
         ].filter(Boolean).join('\n');
 
         const dados = [
             nomeParaCRM(lead),
-            nomeParaCRM(lead),
+            lead.estagio || 'Novo Lead',
+            '',
+            lead.nicho,
+            '',
+            '',
             lead.telefone,
-            lead.email,
-            'Pipeline de Vendas',
-            'Novo Lead',
+            redesSociais.Instagram || '',
+            redesSociais.Facebook || '',
             '0',
-            'Google',
-            telefonesDaRonda.has(lead.telefone) ? assigned : '',
             '',
-            '',
-            notas,
-            '',
-            'open',
-            '',
-            '',
-            '',
-            '',
-            ''
+            'Google Maps - Pupeeter',
+            notas
         ];
 
         linhas.push(dados.map(escaparCsv).join(','));
@@ -746,9 +724,6 @@ async function obterConfig() {
     let incluirComSite = args['incluir-com-site'] === undefined
         ? configPadrao.incluir_com_site
         : true;
-    let assigned = args.assigned === undefined
-        ? configPadrao.assigned
-        : String(args.assigned);
 
     // Sem nenhum argumento e com terminal interativo: pergunta as opções
     const interativo = process.argv.length <= 2 && process.stdin.isTTY;
@@ -768,11 +743,6 @@ async function obterConfig() {
         );
         incluirComSite = ['y', 'yes', 's', 'sim'].includes(
             incluirComSiteResposta.trim().toLowerCase()
-        );
-        assigned = await perguntar(
-            rl,
-            '👤 Responsável para o CRM',
-            configPadrao.assigned
         );
         rl.close();
         console.log('');
@@ -800,8 +770,7 @@ async function obterConfig() {
         meta: metaPorBusca,
         pontosBusca: quantidadePontos,
         headless: args.headless === undefined ? configPadrao.headless : !!args.headless,
-        incluirComSite,
-        assigned
+        incluirComSite
     };
 }
 
@@ -868,7 +837,6 @@ function extrairCoordenadas(texto) {
 const estado = {
     novos: [],
     leads: null,
-    assigned: '',
     browser: null,
     totalBase: 0,
     encerrando: false
@@ -878,7 +846,7 @@ function exportarEstadoParaCRM() {
     const leadsAtualizados = carregarLeadsExistentes();
     estado.leads = leadsAtualizados;
     estado.totalBase = leadsAtualizados.length;
-    exportarParaCRM(leadsAtualizados, estado.assigned, estado.novos);
+    exportarParaCRM(leadsAtualizados);
 }
 
 function exibirResumo() {
@@ -927,7 +895,6 @@ async function minerarLeads() {
 
     let todosLeads = carregarLeadsExistentes();
     estado.leads = todosLeads;
-    estado.assigned = config.assigned;
     estado.totalBase = todosLeads.length;
     // Set com os telefones já salvos para nunca duplicar contatos
     const telefonesSalvos = new Set(todosLeads.map(lead => lead.telefone));
@@ -1184,6 +1151,7 @@ async function minerarLeads() {
                                         : null;
                                     const novoLead = {
                                         nome: dadosEmpresa.nome,
+                                        estagio: 'Novo Lead',
                                         telefone: telefoneFormatado,
                                         endereco: dadosEmpresa.endereco,
                                         site: siteParaSalvar,
@@ -1192,10 +1160,10 @@ async function minerarLeads() {
                                         distancia_km: distancia !== null ? Number(distancia.toFixed(1)) : null,
                                         redes_sociais: dadosEmpresa.redesSociais,
                                         observacoes: dadosEmpresa.temSite
-                                            ? 'Possui site próprio.'
+                                            ? OBSERVACAO_SITE_ENCONTRADO
                                             : dadosFaltantes.siteValidado
-                                                ? 'Possui site próprio validado pelo fallback.'
-                                                : 'Não possui site próprio identificado.',
+                                                ? OBSERVACAO_SITE_FALLBACK
+                                                : OBSERVACAO_SEM_SITE,
                                         status: 'pendente'
                                     };
 
