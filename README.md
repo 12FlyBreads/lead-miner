@@ -129,7 +129,7 @@ node minerar_leads.js
   {
     "nome": "Pizzaria Exemplo",
     "estagio": "Novo Lead",
-    "telefone": "5535999999999",
+    "telefone": "35999999999",
     "endereco": "Rua Exemplo, 123 - Centro, Itajubá - MG",
     "nicho": "Pizzaria",
     "cidade": "Itajuba, MG",
@@ -139,7 +139,7 @@ node minerar_leads.js
 ]
 ```
 
-- `telefone`: apenas dígitos, com prefixo `55` (formato aceito por links `wa.me`).
+- `telefone`: número local com DDD, sem o código do país `55` e sem o prefixo `0`.
 - `estagio`: estágio exportado para o CRM; começa sempre como `Novo Lead`.
 - `distancia_km`: distância até o centro da busca (pode ser `null` se o Maps não informar coordenadas).
 - `status`: começa como `pendente`, para você controlar o andamento da prospecção.

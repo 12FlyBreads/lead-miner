@@ -172,10 +172,15 @@ function encontrarNavegador() {
 }
 
 function formatarTelefone(telefoneExtraido) {
-    let limpo = telefoneExtraido.replace(/\D/g, '');
-    if (limpo.length >= 10 && !limpo.startsWith('55')) {
-        limpo = '55' + limpo;
+    let limpo = String(telefoneExtraido ?? '').replace(/\D/g, '');
+
+    if (limpo.startsWith('55') && limpo.length >= 12) {
+        limpo = limpo.slice(2);
     }
+    if (limpo.startsWith('0') && (limpo.length === 11 || limpo.length === 12)) {
+        limpo = limpo.slice(1);
+    }
+
     return limpo;
 }
 
@@ -668,7 +673,7 @@ function exportarParaCRM(leads) {
             lead.nicho,
             '',
             '',
-            lead.telefone,
+            formatarTelefone(lead.telefone),
             redesSociais.Instagram || '',
             redesSociais.Facebook || '',
             '0',
@@ -899,10 +904,23 @@ async function minerarLeads() {
     const config = await obterConfig();
 
     let todosLeads = carregarLeadsExistentes();
+    let telefonesAtualizados = false;
+    for (const lead of todosLeads) {
+        if (lead.telefone !== undefined && lead.telefone !== null) {
+            const telefoneLocal = formatarTelefone(lead.telefone);
+            if (lead.telefone !== telefoneLocal) {
+                lead.telefone = telefoneLocal;
+                telefonesAtualizados = true;
+            }
+        }
+    }
+    if (telefonesAtualizados) {
+        fs.writeFileSync(CAMINHO_ARQUIVO, JSON.stringify(todosLeads, null, 2), 'utf8');
+    }
     estado.leads = todosLeads;
     estado.totalBase = todosLeads.length;
     // Set com os telefones já salvos para nunca duplicar contatos
-    const telefonesSalvos = new Set(todosLeads.map(lead => lead.telefone));
+    const telefonesSalvos = new Set(todosLeads.map(lead => formatarTelefone(lead.telefone)));
 
     console.log(`📂 Leads já cadastrados na base: ${todosLeads.length}`);
     console.log(`📏 Raio de atuação: ${config.raioKm} km`);
