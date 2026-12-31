@@ -11,9 +11,10 @@ const MAX_FORA_DO_RAIO_SEGUIDOS = 8; // encerra a busca quando só aparecem resu
 const MAX_SITES_FALLBACK = 5;
 const CAMINHO_ARQUIVO = path.join(__dirname, 'leads.json');
 const CAMINHO_CSV_CRM = path.join(__dirname, 'leads_prontos_crm.csv');
-const OBSERVACAO_SITE_ENCONTRADO = 'Possui site próprio.';
-const OBSERVACAO_SITE_FALLBACK = 'Possui site próprio validado pelo fallback.';
-const OBSERVACAO_SEM_SITE = 'O bot não encontrou um site próprio nos resultados do Google Maps nem nas buscas complementares.';
+const AVISO_REDES_SOCIAIS = 'Os perfis de Instagram e Facebook são possibilidades identificadas automaticamente e podem não corresponder aos perfis oficiais da empresa.';
+const OBSERVACAO_SITE_ENCONTRADO = `Possui site próprio. ${AVISO_REDES_SOCIAIS}`;
+const OBSERVACAO_SITE_FALLBACK = `Possui site próprio validado pelo fallback. ${AVISO_REDES_SOCIAIS}`;
+const OBSERVACAO_SEM_SITE = `O bot não encontrou um site próprio nos resultados do Google Maps nem nas buscas complementares. ${AVISO_REDES_SOCIAIS}`;
 const OBSERVACAO_SEM_SITE_LEGADA = 'Não possui site próprio identificado.';
 const CABECALHO_CSV_CRM = [
     'Cliente / Oportunidade',
@@ -645,11 +646,15 @@ function exportarParaCRM(leads) {
     ];
 
     for (const lead of leads) {
-        const observacoesSite = lead.observacoes === OBSERVACAO_SEM_SITE_LEGADA
+        const observacaoBase = lead.observacoes === OBSERVACAO_SEM_SITE_LEGADA
             ? OBSERVACAO_SEM_SITE
             : lead.observacoes || (
                 lead.site ? OBSERVACAO_SITE_ENCONTRADO : OBSERVACAO_SEM_SITE
             );
+        const observacaoTexto = String(observacaoBase);
+        const observacoesSite = observacaoTexto.includes(AVISO_REDES_SOCIAIS)
+            ? observacaoTexto
+            : `${observacaoTexto} ${AVISO_REDES_SOCIAIS}`;
         const redesSociais = lead.redes_sociais || {};
         const notas = [
             lead.endereco && `Endereço: ${lead.endereco}`,
@@ -668,7 +673,7 @@ function exportarParaCRM(leads) {
             redesSociais.Facebook || '',
             '0',
             '',
-            'Google Maps - Pupeeter',
+            'Google Maps - Puppeteer',
             notas
         ];
 
